@@ -141,3 +141,25 @@ sees the exception. `plugin.py load` runs this once and reports.
 `SECOND_BRAIN_NO_PLUGINS=1` (or `MEMORY_LEDGER_NO_PLUGINS=1`) turns plugins
 off: nothing is loaded. `serve.py --no-plugins` and `graph.py --no-plugins`
 set it for themselves and every child process; hooks read the variable.
+
+### The CLI
+
+`scripts/plugin.py` prints JSON on stdout; the report and the approval prompt
+go to stderr.
+
+```bash
+python3 scripts/plugin.py evaluate ./my-plugin       # the report, installs nothing
+python3 scripts/plugin.py install ./my-plugin.zip    # asks y/N in a terminal
+python3 scripts/plugin.py enable my-plugin
+python3 scripts/plugin.py list | show <id> | permissions <id>
+python3 scripts/plugin.py permit <id> net:api.slack.com     # allow always
+python3 scripts/plugin.py block <id> subprocess             # block always
+python3 scripts/plugin.py revoke <id> [perm]                 # back to undecided
+python3 scripts/plugin.py pending                            # waiting calls
+python3 scripts/plugin.py permit --pending p-1a2b3c [--once]
+python3 scripts/plugin.py block --pending p-1a2b3c [--once]
+python3 scripts/plugin.py config <id> channel=general limit=10
+python3 scripts/plugin.py audit --plugin <id> --limit 50
+python3 scripts/plugin.py disable | rollback [--version V] | remove <id>
+python3 scripts/plugin.py load                               # load once, report
+```

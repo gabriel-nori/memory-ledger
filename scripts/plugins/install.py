@@ -269,7 +269,10 @@ def install(source: str | Path, *, approve: Approve | None = None, yes: bool = F
         backup = _move_to_backup(pid)
         os.replace(root, registry.plugin_dir(pid))
         ev.write_report(report)
-        fields = dict(status="disabled", version=manifest["version"], source=str(source),
+        src = str(source)
+        if not src.startswith(("http://", "https://")):
+            src = str(Path(src).expanduser().resolve())
+        fields = dict(status="disabled", version=manifest["version"], source=src,
                       installed_at=registry.now(), approved_sha256=report["sha256"],
                       risk=report["risk"], error="")
         if prev and prev.get("config"):
