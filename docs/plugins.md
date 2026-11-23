@@ -91,3 +91,53 @@ raises `PermissionBlocked` (a `PluginError`).
 **Not a sandbox.** A plugin runs in the brain's Python process; one that
 imports `socket` directly goes around `ctx`. Permissions govern only what goes
 through `ctx`. The evaluation at install time lists every bypass it can see.
+
+### Evaluation and installation
+
+`plugin.py install <zip|dir|url>`:
+
+1. unpacks or copies the source into a new, empty staging directory under
+   `<home>/plugins/_staging/` — nothing from it is executed. A zip is refused
+   on path traversal, absolute paths, symbolic links, more than 500 files or
+   more than 20 MB (packed or unpacked, counted while reading rather than
+   trusted from the headers); a directory on the same limits and on any link.
+   A URL must be http(s) and point at a zip (git repositories are phase 6).
+   A manifest inside a single top-level folder (GitHub's archive shape) is found;
+2. validates the manifest;
+3. evaluates the code without importing it (AST) and writes
+   `<home>/plugins/_eval/<id>.json`:
+   `{id, version, risk, findings[], declared, detected, files, sha256, ts}`.
+   `high` findings are ways around `ctx` (`socket`, `urllib`, `http`,
+   `requests`, `subprocess`, `os.system`/`exec*`/`spawn*`, `ctypes`,
+   `eval`/`exec`/`compile`/`__import__`, `importlib`, `pickle`, native
+   binaries, `.pyc`, unparseable files); `medium` ones are `open()` outside
+   `ctx.fs`, a permission with no scope, or a `ctx` call the manifest does not
+   declare (it would always be blocked). `detected` lists what the code uses,
+   `via: ctx` or `via: direct`;
+4. prints the report and **asks the owner to approve** (`--yes` exists for
+   tests and scripts; a non-interactive run without it refuses);
+5. moves an installed version to `<home>/plugins/_backup/<id>/<version>/` and
+   the new one to `<home>/plugins/<id>/`, **disabled**.
+
+`plugin.py evaluate <source>` prints the report without installing.
+`plugin.py enable <id>` turns it on — only if the files on disk still hash to
+what was approved. `plugin.py rollback <id> [--version V]` puts the newest (or
+the named) backup back, backing up the current one first, and leaves it
+disabled. `plugin.py remove <id>` moves the plugin to
+`_backup/<id>/<version>-removed-<ts>/` and revokes its decisions; nothing is
+deleted, and its `_data`, `_store` and `_logs` stay.
+
+### Loading
+
+`loader.load_all()` loads every `enabled` plugin: it re-hashes the files
+against the approved hash, imports the entry as `brain_plugin_<id>.<module>`
+in a package rooted at the plugin directory (relative imports work; nothing
+from the plugin can shadow a stdlib or engine module; no bytecode is written
+into it), and calls `register(ctx)`. A plugin whose manifest, hash, import or
+`register` fails — `SystemExit` included — is marked `failed` with the error
+in `_state.json` and never loaded again until re-enabled. The engine never
+sees the exception. `plugin.py load` runs this once and reports.
+
+`SECOND_BRAIN_NO_PLUGINS=1` (or `MEMORY_LEDGER_NO_PLUGINS=1`) turns plugins
+off: nothing is loaded. `serve.py --no-plugins` and `graph.py --no-plugins`
+set it for themselves and every child process; hooks read the variable.
