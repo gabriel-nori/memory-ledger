@@ -24,6 +24,7 @@ python3 scripts/serve.py --port 9000 --host 127.0.0.1
 python3 scripts/serve.py --no-write         # read-only
 python3 scripts/serve.py --no-open          # don't open a browser
 python3 scripts/serve.py --no-trigger       # don't start the Slack/Jira/GitHub watchers
+python3 scripts/serve.py --no-plugins       # load no brain plugin (docs/plugins.md)
 ```
 
 When `<home>/trigger.json` enables them, the server also runs the

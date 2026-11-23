@@ -444,7 +444,12 @@ def main():
                     help="do not start the Slack/Jira trigger watchers, even when "
                          "<home>/trigger.json enables them (docs/trigger.md). "
                          "--no-write implies this.")
+    ap.add_argument("--no-plugins", action="store_true",
+                    help="load no brain plugin, here or in any child process "
+                         "(sets SECOND_BRAIN_NO_PLUGINS=1; docs/plugins.md)")
     args = ap.parse_args()
+    if args.no_plugins:
+        os.environ["SECOND_BRAIN_NO_PLUGINS"] = "1"
 
     _enter_server_env()
 
