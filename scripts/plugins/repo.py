@@ -249,7 +249,7 @@ _LOCAL_MISSING = ("does not appear to be a git repository", "does not exist",
 def classify(stderr: str, scheme: str) -> str:
     low = (stderr or "").lower()
     if scheme in ("https", "http"):
-        if any(p in low for p in _DENIED):
+        if any(p in low for p in _DENIED) or re.search(r"repository '[^']*' not found", low):
             return PRIVATE_NO_ACCESS
         if any(p in low for p in _NETWORK):
             return "network"
