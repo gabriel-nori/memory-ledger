@@ -281,3 +281,42 @@ def test_declarative_only_plugin(tmp_path):
     assert res["pages"][0]["blocks"][0] == {"type": "text", "id": None, "title": "", "text": "hi",
                                             "variant": "body", "tone": "default", "source": None,
                                             "available": True}
+
+
+# ------------------------------------------------------------------ HTTP
+@pytest.fixture
+def client(demo, monkeypatch):
+    pytest.importorskip("fastapi")
+    pytest.importorskip("httpx")
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from brain_api import errors, plugin_ui_api, state
+    monkeypatch.setattr(state, "WRITABLE", True)
+    app = FastAPI()
+    errors.install(app)
+    app.include_router(plugin_ui_api.router)
+    return TestClient(app)
+
+
+def test_http_pages_and_run(client):
+    got = client.get("/api/plugin-ui").json()
+    assert got["ok"] and got["plugins"][0]["id"] == "demo"
+    pages = client.get("/api/plugin-ui/demo").json()
+    assert pages["pages"][0]["id"] == "main"
+    assert client.get("/api/plugin-ui/nope").status_code == 404
+    r = client.post("/api/plugin-ui/demo/run",
+                    json={"page": "main", "block": "add", "role": "submit", "values": {"title": "x"}})
+    assert r.status_code == 200 and r.json()["message"] == "added x"
+    r = client.post("/api/plugin-ui/demo/run", json={"page": "main", "block": "go", "role": "eval"})
+    assert r.status_code == 400 and "role must be" in r.json()["error"]
+    r = client.post("/api/plugin-ui/demo/run", json={"page": "main", "block": "boom", "role": "click"})
+    assert r.status_code == 400 and r.json()["error"] == "ValueError: kaboom"
+
+
+def test_http_run_refused_without_write(client, monkeypatch):
+    from brain_api import state
+    monkeypatch.setattr(state, "WRITABLE", False)
+    r = client.post("/api/plugin-ui/demo/run", json={"page": "main", "block": "go", "role": "click"})
+    assert r.status_code == 403
+    assert client.get("/api/plugin-ui/demo").status_code == 200
