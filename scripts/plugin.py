@@ -5,6 +5,11 @@
     plugin.py show <id>
     plugin.py evaluate <zip|dir|url>              # the report, installs nothing
     plugin.py install <zip|dir|url> [--yes]       # asks for approval unless --yes
+    plugin.py install <repo.git|git+https://…> [--git] [--ref R] [--yes]
+    plugin.py repo check [<id>] [--due] [--every S]  # git fetch, file updates
+    plugin.py repo updates                        # updates waiting for the owner
+    plugin.py repo apply <id> [--yes]             # the owner approves one
+    plugin.py repo reject <id>
     plugin.py enable <id> | disable <id>
     plugin.py rollback <id> [--version V]
     plugin.py remove <id>                          # moves to _backup, never deletes
@@ -37,6 +42,7 @@ from plugins import PluginError  # noqa: E402
 from plugins import evaluate as ev  # noqa: E402
 from plugins import install as inst  # noqa: E402
 from plugins import loader, permissions, registry  # noqa: E402
+from plugins import repo  # noqa: E402
 from plugins.manifest import format_perm, parse_perm  # noqa: E402
 
 
@@ -91,7 +97,10 @@ def cmd_evaluate(a):
 
 
 def cmd_install(a):
-    res = inst.install(a.source, approve=_ask, yes=a.yes)
+    if a.git or a.ref or repo.is_git_source(a.source):
+        res = repo.install(a.source, ref=a.ref, approve=_ask, yes=a.yes)
+    else:
+        res = inst.install(a.source, approve=_ask, yes=a.yes)
     if res.get("report"):
         res["report"] = _brief(res["report"])
     if res.get("ok"):
@@ -99,6 +108,47 @@ def cmd_install(a):
     out(res)
     if not res.get("ok"):
         sys.exit(1)
+
+
+def _ask_update(entry: dict):
+    def ask(report: dict) -> bool:
+        sys.stderr.write(repo.format_update(entry) + "\n\n" + ev.format_report(report) + "\n\n")
+        if not sys.stdin or not sys.stdin.isatty():
+            sys.stderr.write("approval needed: run this in a terminal, or pass --yes\n")
+            return False
+        sys.stderr.write("Apply this update? [y/N] ")
+        sys.stderr.flush()
+        return sys.stdin.readline().strip().lower() in ("y", "yes", "s", "sim")
+    return ask
+
+
+def cmd_repo(a):
+    if a.action == "check":
+        if a.id:
+            res = repo.check(a.id)
+        elif a.due:
+            res = repo.run_due(a.every)
+        else:
+            res = repo.check_all()
+        out(res)
+    elif a.action == "updates":
+        out({"ok": True, "updates": repo.updates()})
+    elif a.action == "apply":
+        if not a.id:
+            raise PluginError("repo apply <id>")
+        entry = repo.updates().get(a.id) or {}
+        res = repo.apply(a.id, approve=_ask_update(entry), yes=a.yes)
+        if res.get("report"):
+            res["report"] = _brief(res["report"])
+        if res.get("ok"):
+            res["hint"] = f"plugin.py enable {a.id}"
+        out(res)
+        if not res.get("ok"):
+            sys.exit(1)
+    elif a.action == "reject":
+        if not a.id:
+            raise PluginError("repo reject <id>")
+        out(repo.reject(a.id))
 
 
 def cmd_enable(a):
@@ -218,7 +268,16 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("install")
     s.add_argument("source")
     s.add_argument("--yes", action="store_true", help="approve without asking (tests)")
+    s.add_argument("--git", action="store_true", help="the source is a git repository")
+    s.add_argument("--ref", help="branch or tag to install and track (git)")
     s.set_defaults(func=cmd_install)
+    s = sub.add_parser("repo")
+    s.add_argument("action", choices=("check", "updates", "apply", "reject"))
+    s.add_argument("id", nargs="?")
+    s.add_argument("--due", action="store_true", help="only if the last check is older than --every")
+    s.add_argument("--every", type=float, default=repo.DEFAULT_EVERY_S)
+    s.add_argument("--yes", action="store_true", help="approve without asking (tests)")
+    s.set_defaults(func=cmd_repo)
     s = sub.add_parser("rollback")
     s.add_argument("id")
     s.add_argument("--version")
