@@ -649,6 +649,14 @@ def send(con: sqlite3.Connection, text: str, conv_id: str = "", *, connector_id:
         text = f"{text}\n\n{lines}".strip()
     if not text:
         return {"ok": False, "error": "missing text"}
+    ph = _plugin_hooks()
+    if ph:
+        got = ph.before("message.receive", {"text": text, "conv_id": conv_id, "source": "agents"})
+        if got.blocked:
+            return {"ok": False, "error": _blocked(got), "blocked_by": got.by}
+        text = got.text.strip()[:TEXT_MAX]
+        if not text:
+            return {"ok": False, "error": "missing text"}
     changes: dict[str, Any] = {}
     if connector_id:
         changes["connector"] = connector_id
@@ -677,10 +685,27 @@ def send(con: sqlite3.Connection, text: str, conv_id: str = "", *, connector_id:
                  conv["model"], int(conv["full_tools"])))
     con.execute("UPDATE agent_conv SET updated_at=? WHERE id=?", (ts, conv["id"]))
     con.commit()
+    if ph:
+        ph.after("message.receive", {"text": text, "conv_id": conv["id"], "message_id": uid,
+                                     "reply_id": aid, "source": "agents"})
     if start:
         dispatch()
     return {"ok": True, "conversation": get_conv(con, conv["id"]), "message_id": uid,
             "reply_id": aid}
+
+
+def _plugin_hooks() -> Any:
+    """The brain plugins' hooks (scripts/plugins/hooks.py), loaded into this
+    process once; None with --no-plugins or when they cannot load."""
+    try:
+        from plugins import hooks
+        return hooks if hooks.activate() else None
+    except Exception:
+        return None
+
+
+def _blocked(got: Any) -> str:
+    return f"blocked by plugin {got.by}" + (f": {got.reason}" if got.reason else "")
 
 
 def retry(con: sqlite3.Connection, msg_id: str, start: bool = True) -> dict[str, Any]:
@@ -1573,6 +1598,10 @@ def _beat(msg_id: str, stop: threading.Event) -> None:
 def _run_claimed(con: sqlite3.Connection, msg_id: str, reply: dict[str, Any]) -> dict[str, Any]:
     cfg = load_config()
     c = connector(cfg, reply["connector"])
+    # brain plugins hear the owner's turns (not sub-agents'): turn.start/end, message.send
+    ph = _plugin_hooks() if reply["role"] != "subagent" else None
+    where = {"conv_id": reply["conv_id"], "reply_id": msg_id, "connector": reply["connector"],
+             "model": reply["model"], "source": "agents"}
     try:
         if not c:
             raise AgentError(f"no connector {reply['connector']!r}")
@@ -1583,11 +1612,15 @@ def _run_claimed(con: sqlite3.Connection, msg_id: str, reply: dict[str, Any]) ->
         else:
             turn = build_turn(con, reply)
             _update(con, msg_id, context=turn["context"])
+        if ph:
+            ph.after("turn.start", {**where, "question": turn["question"]})
         res = RUNNERS[c["kind"]](con, reply, c, turn)
     except Exception as e:
         if _is_cancelled(msg_id):              # cancel already wrote the reply's end
             return {"ok": False, "error": CANCELLED}
         _update(con, msg_id, status="error", error=str(e)[:1000], finished_at=now_iso())
+        if ph:
+            ph.after("turn.end", {**where, "status": "error", "error": str(e)[:1000]})
         return {"ok": False, "error": str(e)}
     if _is_cancelled(msg_id):                  # an answer that came in after the cancel
         return {"ok": False, "error": CANCELLED}
@@ -1597,6 +1630,14 @@ def _run_claimed(con: sqlite3.Connection, msg_id: str, reply: dict[str, Any]) ->
     if reply["role"] != "subagent":
         text = with_generated_images(con, msg_id, text)
     extra: dict[str, Any] = {}
+    stopped = ""                               # a plugin stopped the reply
+    if ph:
+        got = ph.before("message.send", {**where, "text": text})
+        if got.blocked:
+            stopped = "the reply was " + _blocked(got)
+            status, text, extra["error"] = "error", "", stopped
+        else:
+            text = got.text
     if res.get("cut_off"):
         # the process has exited, so a sub-agent left in the background died with it
         status = "error"
@@ -1609,7 +1650,11 @@ def _run_claimed(con: sqlite3.Connection, msg_id: str, reply: dict[str, Any]) ->
             tokens_out=res["tokens"][1], finished_at=now_iso())
     con.execute("UPDATE agent_conv SET updated_at=? WHERE id=?", (now_iso(), reply["conv_id"]))
     con.commit()
-    if reply["role"] == "subagent":
+    if ph:
+        if not stopped:
+            ph.after("message.send", {**where, "text": text[:TEXT_MAX]})
+        ph.after("turn.end", {**where, "status": status, "error": extra.get("error", "")})
+    if reply["role"] == "subagent" or stopped:
         return {"ok": True, "status": status}
     try:
         remember(con, msg_id, turn["question"], text)
@@ -1708,7 +1753,9 @@ def _alive(pid: int) -> bool:
 def recover() -> int:
     """At server start: a reply left `running` whose server process is gone
     fails with a reason (retry is one click), and the queue restarts. A reply
-    whose owner is still alive (a recent heartbeat, or a live pid) is left alone."""
+    whose owner is still alive (a recent heartbeat, or a live pid) is left alone.
+    Also loads the brain plugins, so their hooks hear the server's writes."""
+    _plugin_hooks()
     con = db()
     n = 0
     for r in con.execute("SELECT id, owner_pid, beat_at FROM agent_msg"
