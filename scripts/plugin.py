@@ -18,6 +18,7 @@
     plugin.py pending [--plugin <id>]
     plugin.py audit [--plugin <id>] [--limit N]
     plugin.py load [--interactive]                 # load enabled plugins once, report
+    plugin.py trigger types|list|limits|create|set|enable|disable|show|dry-run|run|runs|remove
 
 Output is JSON on stdout; the approval prompt and the human report go to
 stderr. Stdlib only.
@@ -247,6 +248,9 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("load")
     s.add_argument("--interactive", action="store_true")
     s.set_defaults(func=cmd_load)
+    from plugins import triggers
+    triggers.add_cli(sub)
+    sub.choices["trigger"].set_defaults(func=lambda a: out(triggers.cli(a)))
     return p
 
 
