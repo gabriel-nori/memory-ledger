@@ -3875,6 +3875,8 @@ def rules_for(con, query: str, limit: int = 8) -> list:
         " AND json_extract(props,'$.non_negotiable')=1"
         " ORDER BY json_extract(props,'$.section')", (RULE_TYPE,)).fetchall()
         if r["id"] not in seen]
+    _plugin_event("rule.match", {"query": q, "rules": [
+        {"id": r["id"], "title": r["title"]} for r in matched + forced]})
     return matched + forced
 
 
@@ -4247,7 +4249,9 @@ def cmd_use_skill(args):
     con.commit()
     _after_write(con, nodes=[args.id])
     row = con.execute("SELECT * FROM nodes WHERE id=?", (args.id,)).fetchone()
-    out({"ok": True, "skill": _node_dict(row)})
+    skill = _node_dict(row)
+    _plugin_event("skill.run", {"skill": skill})
+    out({"ok": True, "skill": skill})
 
 
 # ---------------------------------------------------------------------------
@@ -4707,6 +4711,27 @@ def api_create_person(con, title: str, body="", props=None, realm="") -> dict:
 # and stay in lockstep with the CLI: same validation, same neo4j sync.
 TASK_STATUSES = ["open", "doing", "blocked", "waiting", "done", "cancelled"]
 
+# Brain plugins hear the writes below (scripts/plugins/hooks.py). Free when no
+# plugin is loaded: nothing is imported unless this process activated plugins
+# (the server does at start; main() lets the CLI do it on its first event).
+_PLUGINS_AUTOLOAD = False
+
+
+def _plugin_event(event, payload):
+    ph = sys.modules.get("plugins.hooks")
+    if ph is None:
+        if not _PLUGINS_AUTOLOAD:
+            return
+        try:
+            from plugins import hooks as ph
+            ph.activate()
+        except Exception:
+            return
+    try:
+        ph.after(event, payload)
+    except Exception:
+        pass
+
 
 def api_create_node(con, node_type, title, body="", props=None, status="",
                     due="", realm="", node_id=""):
@@ -4728,7 +4753,9 @@ def api_create_node(con, node_type, title, body="", props=None, status="",
     con.commit()
     sync = _after_write(con, nodes=[nid])
     row = con.execute("SELECT * FROM nodes WHERE id=?", (nid,)).fetchone()
-    return {"ok": True, "node": _node_dict(row), "sync": sync}
+    node = _node_dict(row)
+    _plugin_event("node.create", {"node": node})
+    return {"ok": True, "node": node, "sync": sync}
 
 
 def api_update_node(con, node_id, *, title=None, body=None, status=None,
@@ -4752,7 +4779,9 @@ def api_update_node(con, node_id, *, title=None, body=None, status=None,
     con.commit()
     sync = _after_write(con, nodes=[node_id])
     row = con.execute("SELECT * FROM nodes WHERE id=?", (node_id,)).fetchone()
-    return {"ok": True, "node": _node_dict(row), "sync": sync}
+    node = _node_dict(row)
+    _plugin_event("node.update", {"node": node, "before": cur})
+    return {"ok": True, "node": node, "sync": sync}
 
 
 def api_complete(con, node_id, note=""):
@@ -4766,6 +4795,7 @@ def api_complete(con, node_id, note=""):
     res = api_update_node(con, node_id, status="done", props_patch=patch)
     if res.get("ok"):
         res["archived"] = True
+        _plugin_event("node.complete", {"node": res["node"], "note": note})
     return res
 
 
@@ -4799,6 +4829,7 @@ def api_link(con, src, dst, rel, props=None):
     except Exception:
         pass   # UNIQUE(src,dst,rel) -> idempotent
     sync = _after_write(con, edges=[(src, dst, rel)])
+    _plugin_event("node.link", {"edge": {"src": src, "dst": dst, "rel": rel}})
     return {"ok": True, "edge": {"src": src, "dst": dst, "rel": rel}, "sync": sync}
 
 
@@ -4807,6 +4838,8 @@ def api_unlink(con, src, dst, rel):
                       (src, dst, rel))
     con.commit()
     sync = _after_write(con, del_edges=[(src, dst, rel)])
+    if cur.rowcount > 0:
+        _plugin_event("node.unlink", {"edge": {"src": src, "dst": dst, "rel": rel}})
     return {"ok": cur.rowcount > 0, "removed": cur.rowcount,
             "edge": {"src": src, "dst": dst, "rel": rel}, "sync": sync}
 
@@ -7674,6 +7707,8 @@ def main(argv=None):
     args = build_parser().parse_args(argv)
     if getattr(args, "no_plugins", False):
         os.environ["SECOND_BRAIN_NO_PLUGINS"] = "1"
+    global _PLUGINS_AUTOLOAD
+    _PLUGINS_AUTOLOAD = True       # plugins load on the first event, if any
     try:
         args.func(args)
     except Exception as e:  # keep output machine-parseable
