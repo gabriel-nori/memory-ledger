@@ -163,3 +163,88 @@ python3 scripts/plugin.py audit --plugin <id> --limit 50
 python3 scripts/plugin.py disable | rollback [--version V] | remove <id>
 python3 scripts/plugin.py load                               # load once, report
 ```
+
+## Repositório (fase 6)
+
+`scripts/plugins/repo.py` installs a plugin from a git repository and watches
+it for updates. An update is **never** applied on its own: the owner approves
+every one.
+
+### Installing from a URL
+
+```bash
+python3 scripts/plugin.py install https://github.com/owner/plugin.git
+python3 scripts/plugin.py install git+https://github.com/owner/plugin --ref v1
+python3 scripts/plugin.py install ./some/repo.git        # local repository
+python3 scripts/plugin.py install <url> --git            # any other https URL
+```
+
+A source is cloned when it ends in `.git`, starts with `git+` or `file://`, or
+`--git`/`--ref` is given; anything else keeps the zip/dir/url install above.
+Only https (http only to this machine), `file://` and local paths are
+accepted: ssh, `git://`, `ext::` and a URL with credentials in it are refused.
+
+1. the repository is cloned **bare** into a new, empty directory under
+   `<home>/plugins/_staging/` (`--ref` picks a branch or tag; the default
+   branch otherwise);
+2. the commit is exported with `git archive` into another new, empty
+   directory, refusing symbolic links, special files, unsafe paths and the
+   same 500-file / 20 MB limits as a zip; a repository over 200 MB is refused;
+3. from there it is the ordinary install: manifest, AST evaluation, the
+   report, the owner's approval, `disabled`.
+
+Nothing from the repository runs. git is started with the owner's global and
+system git config ignored (no hooks, filters, credential helpers or URL
+rewrites from there), `core.hooksPath` pointed at nothing, every protocol but
+the URL's refused, objects checked on receipt, no submodules, no LFS, no
+prompts. The bare clone stays in `<home>/plugins/_repos/<id>.git` for the
+updates; `_state.json` gets `origin: git` and
+`git: {url, ref, commit, checked_at, last_error, rejected}`.
+
+### Private repositories
+
+The token is the one already configured in the brain: the GitHub token of the
+trigger settings (`MEMORY_LEDGER_GITHUB_TOKEN`, or `github.token` in
+`<home>/trigger.json`), for the web host of `github.api_url` — github.com, or
+a GitHub Enterprise host. It is handed to git only in the child process's
+environment, as an `http.<origin>/.extraHeader` (so it goes to that origin
+alone), never over plain http to another machine, and never in the URL, the
+command line, the repository's config, `_state.json`, a log or an error
+message (git's output is scrubbed of it).
+
+Access denied — 401/403, git asking for a password, or GitHub's 404 for a
+repository the token cannot see — is reported as `error_kind:
+private_no_access`, "privado sem acesso", saying whether a token is
+configured for that host.
+
+### Updates: always the owner's decision
+
+```bash
+python3 scripts/plugin.py repo check [<id>]               # fetch now
+python3 scripts/plugin.py repo check --due --every 21600  # the periodic job
+python3 scripts/plugin.py repo updates                    # what is waiting
+python3 scripts/plugin.py repo apply <id> [--yes]         # approve one
+python3 scripts/plugin.py repo reject <id>                # turn it down
+```
+
+`repo check` runs `git fetch` for the tracked ref. When the commit moved, the
+new tree is exported and evaluated with the same AST evaluation, compared with
+the installed report — files added, changed and removed, findings that are
+new, permissions added or removed, what the code is newly seen using, the
+risk before and after — and with the commits in between (a force-push is
+flagged `history_rewritten`). The result goes to `<home>/plugins/_updates.json`
+and one task "Plugin X tem atualização" lands in the owner's inbox, with the
+commands to approve or reject. The installed plugin is not touched.
+
+`repo apply` exports the stored commit again, refuses it unless the files
+hash to what was evaluated, shows the update and the report and asks; on yes
+it is an ordinary update: the old version to `_backup/`, the new one
+`disabled` (enable it again). `repo reject` remembers the commit so it is not
+offered again; a newer one is. An update whose manifest changed the plugin's
+id, or is invalid, is listed but cannot be applied.
+
+The periodic job is `repo.run_due(every_s)` (default every 6 h, at most once
+per interval, stamped in `<home>/plugins/_repo_check.json`; nothing while
+plugins are turned off). Run it from cron/launchd with
+`plugin.py repo check --due`, or in a server thread with
+`repo.loop(stop_event)`.
