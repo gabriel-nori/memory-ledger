@@ -7043,6 +7043,9 @@ def cmd_context_at(args):
 
 def build_parser():
     p = argparse.ArgumentParser(prog="graph", description="memory-ledger graph engine")
+    p.add_argument("--no-plugins", action="store_true",
+                   help="load no brain plugin, here or in any child process "
+                        "(sets SECOND_BRAIN_NO_PLUGINS=1; docs/plugins.md)")
     sub = p.add_subparsers(dest="cmd", required=True)
 
     sub.add_parser("init").set_defaults(func=cmd_init)
@@ -7669,6 +7672,8 @@ def build_parser():
 
 def main(argv=None):
     args = build_parser().parse_args(argv)
+    if getattr(args, "no_plugins", False):
+        os.environ["SECOND_BRAIN_NO_PLUGINS"] = "1"
     try:
         args.func(args)
     except Exception as e:  # keep output machine-parseable
