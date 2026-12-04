@@ -53,6 +53,7 @@ GET_ROUTES = [
     "/api/agents", "/api/agent-providers", "/api/voice", "/api/agent-commands", "/api/agent-conversations", "/api/agent-thread", "/api/document", "/api/document-file",
     "/api/flags", "/api/health", "/api/update", "/api/scripts", "/api/script", "/api/tasks", "/api/task", "/api/usage-report", "/api/usage-summary",
     "/api/plugins", "/api/plugins/pending", "/api/plugins/events", "/api/plugin",
+    "/api/plugin-ui", "/api/plugin-ui/{plugin_id}",
 ]
 # Open on a --no-write server too: reading aloud changes nothing and calls no model.
 OPEN_POST_ROUTES = ["/api/voice-speak"]
@@ -78,7 +79,7 @@ POST_ROUTES = [
     "/api/b2b-peer", "/api/b2b-allowed", "/api/b2b-send",
     "/api/export-scripts", "/api/upload-scripts", "/api/import-scripts", "/api/create-script",
     "/api/plugins/pending/{pending_id}", "/api/plugin-permission", "/api/plugin-revoke",
-    "/api/plugin-enable", "/api/plugin-remove",
+    "/api/plugin-enable", "/api/plugin-remove", "/api/plugin-ui/{plugin_id}/run",
 ]
 VIEWS = ["agenda", "open", "today", "tomorrow", "week", "closed", "range"]
 
