@@ -14,6 +14,8 @@ import { TasksSection } from "@/features/tasks/TasksSection";
 import { UsageSection } from "@/features/usage/UsageSection";
 import { MessagesSection } from "@/features/messages/MessagesSection";
 import { AgentsSection } from "@/features/agents/AgentsSection";
+import { PluginsSection } from "@/features/plugins/PluginsSection";
+import { PluginPage } from "@/features/plugins/PluginPage";
 
 /**
  * Five sections behind one drawer, each owning the whole viewport.
@@ -56,6 +58,8 @@ export function App() {
                 </>
               }
             />
+            <Route path="/plugins" element={<PluginsSection />} />
+            <Route path="/plugins/:id" element={<PluginPage />} />
             <Route path="/settings" element={<SettingsSection />} />
             <Route path="/settings/flags" element={<FlagsPage />} />
             <Route path="/api-docs" element={<ApiDocsSection />} />
