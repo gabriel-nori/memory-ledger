@@ -701,6 +701,11 @@ def run_due(cfg: dict, dispatch, con=None) -> list:
             done.append({"ok": False, "id": tid, "status": "error", "error": str(e)})
         finally:
             lock.release()
+    try:                           # the trigger types plugins offer (plugins/triggers.py)
+        from plugins import triggers as plugin_triggers
+        done += plugin_triggers.run_due(cfg, dispatch, con=con)
+    except Exception as e:         # never stops the owner's own triggers
+        trigger.log.warning("plugin triggers: %s", e)
     return [r for r in done if r.get("status") != "not_due"]
 
 
