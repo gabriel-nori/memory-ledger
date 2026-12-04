@@ -16,7 +16,8 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 
 import agents
 
-from . import errors, plugins_api, reads, state, sync_runtime, trigger_runtime, voice_api, writes
+from . import (errors, plugin_ui_api, plugins_api, reads, state, sync_runtime, trigger_runtime,
+               voice_api, writes)
 
 TAGS = [
     {"name": "graph", "description": "Nodes, edges, and what connects to what."},
@@ -154,6 +155,7 @@ def create_app(dist: Path, missing_ui: str) -> FastAPI:
     app.include_router(voice_api.router)
     app.include_router(plugins_api.read_router)
     app.include_router(plugins_api.write_router)
+    app.include_router(plugin_ui_api.router)   # before reads, for the same reason
     app.include_router(reads.router)
     app.include_router(writes.router)
 
