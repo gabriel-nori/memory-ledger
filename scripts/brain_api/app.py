@@ -16,7 +16,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 
 import agents
 
-from . import errors, reads, state, sync_runtime, trigger_runtime, voice_api, writes
+from . import errors, plugins_api, reads, state, sync_runtime, trigger_runtime, voice_api, writes
 
 TAGS = [
     {"name": "graph", "description": "Nodes, edges, and what connects to what."},
@@ -45,6 +45,9 @@ TAGS = [
                                       "aloud for the Agents chat (docs/agents.md#voice)."},
     {"name": "b2b", "description": "Brain 2 Brain: this brain's account on the B2B relay, "
                                    "its peers, and the messages sent (docs/b2b.md)."},
+    {"name": "plugins", "description": "Brain plugins: the installed ones, the permission "
+                                       "requests waiting for the owner, and the decisions "
+                                       "(docs/plugins.md)."},
 ]
 
 
@@ -149,6 +152,8 @@ def create_app(dist: Path, missing_ui: str) -> FastAPI:
     app.add_middleware(NoStore)
     # Before reads: its `/api/{view}` catch-all would swallow /api/voice.
     app.include_router(voice_api.router)
+    app.include_router(plugins_api.read_router)
+    app.include_router(plugins_api.write_router)
     app.include_router(reads.router)
     app.include_router(writes.router)
 

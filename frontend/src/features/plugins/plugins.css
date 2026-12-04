@@ -1,0 +1,57 @@
+/* Brain plugins: the permission popup and the management screen. Mobile first:
+   the base rules are for a phone, the media queries widen them. */
+
+.ml-plugins__muted { color: var(--muted); font-size: 11.5px; }
+.ml-plugins__fine { margin: var(--space-3) 0 0; line-height: 1.5; }
+.ml-plugins__h { margin: 0 0 var(--space-2); font-size: 15px; letter-spacing: var(--track-title); }
+.ml-plugins__hint { color: var(--muted); font-size: 11.5px; line-height: 1.5; margin: 0 0 var(--space-3); }
+.ml-plugins__hint code, .ml-plugins__muted code { color: var(--fg); }
+.ml-plugins__row { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.ml-plugins__spacer { flex: 1; }
+.ml-plugins__back { margin-bottom: var(--space-3); }
+
+/* ------------------------------------------------------------ the popup */
+.ml-plugins__prompt p { margin: 0 0 var(--space-3); }
+.ml-plugins__prompt-what { font-size: 14px; line-height: 1.45; }
+.ml-plugins__context {
+  background: var(--hover); border-radius: var(--radius); padding: var(--space-2) var(--space-3);
+  overflow-wrap: anywhere; font-size: 12px;
+}
+
+/* The four answers: stacked and full width on a phone (big targets), two by
+   two once there is room. */
+.ml-plugins__decide { display: grid; grid-template-columns: 1fr; gap: var(--space-2); margin-top: var(--space-2); }
+.ml-plugins__decide .ml-btn { width: 100%; justify-content: center; min-height: 44px; }
+@media (min-width: 480px) {
+  .ml-plugins__decide { grid-template-columns: 1fr 1fr; }
+}
+
+/* ------------------------------------------------------------ the list */
+.ml-plugins__card-title { font-weight: 600; font-size: 14px; }
+.ml-plugins__counts { display: flex; gap: var(--space-2); flex-wrap: wrap; margin-top: var(--space-2); }
+
+/* ------------------------------------------------------------ one plugin */
+.ml-plugins__perm {
+  display: grid; grid-template-columns: 1fr; gap: var(--space-2);
+  padding: var(--space-2) 0; border-bottom: 0.5px solid var(--border);
+}
+.ml-plugins__perm:last-child { border-bottom: 0; }
+.ml-plugins__perm code { overflow-wrap: anywhere; }
+@media (min-width: 640px) {
+  .ml-plugins__perm { grid-template-columns: 1fr 190px; align-items: center; }
+}
+
+.ml-plugins__pending { padding: var(--space-3) 0; border-bottom: 0.5px solid var(--border); }
+.ml-plugins__pending:last-child { border-bottom: 0; }
+
+.ml-plugins__findings { margin: 0; padding-left: var(--space-5); font-size: 11.5px; line-height: 1.6; }
+.ml-plugins__findings code { color: var(--fg); }
+
+.ml-plugins__scroll { overflow-x: auto; max-height: 360px; overflow-y: auto; }
+.ml-plugins__table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+.ml-plugins__table th, .ml-plugins__table td {
+  text-align: left; padding: var(--space-1) var(--space-2); border-bottom: 0.5px solid var(--border);
+  vertical-align: top; white-space: nowrap;
+}
+.ml-plugins__table td.is-wrap { white-space: normal; overflow-wrap: anywhere; min-width: 160px; }
+.ml-plugins__table th { color: var(--muted); font-weight: 500; position: sticky; top: 0; background: var(--panel-solid); }

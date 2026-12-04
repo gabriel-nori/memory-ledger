@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 import { Sidebar } from "./Sidebar";
 import { UpdateBanner } from "./UpdateBanner";
+import { PermissionPromptHost } from "@/features/plugins/PermissionPromptHost";
 import { useKeyboardShortcut } from "@/hooks/useKeyboardShortcut";
 import { api } from "@/api/client";
 import { useMeta } from "@/api/MetaContext";
@@ -71,6 +72,8 @@ export function AppShell() {
       ) : null}
       <UpdateBanner />
       <Outlet />
+      {/* A plugin waiting on an undecided permission: the popup, over any section. */}
+      <PermissionPromptHost />
     </>
   );
 }

@@ -54,6 +54,13 @@ function write(path: string, respond: (body: never) => Response = () => ok()) {
 }
 
 export const handlers = [
+  // Brain plugins: none installed, nothing waiting (the shell's permission popup polls this).
+  http.get("/api/plugins/pending", () => ok({ pending: [], count: 0 })),
+  http.get("/api/plugins", () => ok({ plugins: [], pending: 0, plugins_off: false })),
+  write("/api/plugin-permission", () => ok({ permissions: [] })),
+  write("/api/plugin-revoke", () => ok({ revoked: [], permissions: [] })),
+  write("/api/plugin-enable", () => ok({ status: "enabled", error: "" })),
+  write("/api/plugin-remove", () => ok({ backup: null })),
   http.get("/api/inbound-http-triggers", () => HttpResponse.json(inboundHttpTriggersFixture)),
   http.get("/api/inbound-http-trigger", () => HttpResponse.json(inboundHttpDetailFixture)),
   write("/api/inbound-http-trigger", (body: { id?: string; check_only?: boolean; text?: string }) =>

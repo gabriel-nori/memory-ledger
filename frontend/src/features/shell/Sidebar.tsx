@@ -23,6 +23,7 @@ export const SECTIONS: SectionLink[] = [
   { to: "/agents", label: "Agents", icon: "sparkle" },
   { to: "/usage", label: "Usage", icon: "chart" },
   { to: "/capabilities", label: "Capabilities", icon: "cube" },
+  { to: "/plugins", label: "Plugins", icon: "plug" },
   { to: "/settings", label: "Settings", icon: "sliders", foot: true },
 ];
 
