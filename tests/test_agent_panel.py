@@ -6,7 +6,8 @@ on, and the server's detached launch.
     python -m pytest tests/test_agent_panel.py
 
 The box's own size handling has a self-test in the app itself:
-LEDGER_AGENT_SELFTEST=1 <home>/LedgerAgentTerminal.app/Contents/MacOS/LedgerAgentTerminal "" t /tmp "sleep 30"
+LEDGER_AGENT_SELFTEST=1 <home>/LedgerAgentTerminal.app/Contents/MacOS/LedgerAgentTerminal "" t /tmp "cat"
+(walks sizes and tabs; "cat" so Ctrl-D ends a tab)
 """
 
 from __future__ import annotations
@@ -28,6 +29,10 @@ class TestCommand:
         words = shlex.split(agent_panel.claude_command([]))
         assert words[:2] == ["exec", "env"]
         assert {"LEDGER_AGENT=1", "SHOW_LEDGER=0", "SHOW_DORA=0"} <= set(words[2:words.index("claude")])
+
+    def test_the_box_drops_the_child_session_marker_so_transcripts_are_saved(self):
+        words = shlex.split(agent_panel.claude_command([]))
+        assert words[words.index("-u") + 1] == "CLAUDE_CODE_CHILD_SESSION"
 
     def test_arguments_reach_claude_quoted(self):
         cmd = agent_panel.claude_command(["--model", "claude-opus-5-5", "-p", "it's; rm -rf ~"])

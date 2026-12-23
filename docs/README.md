@@ -17,6 +17,7 @@ These pages are the reference: how it works and how to change it.
 | [neo4j.md](neo4j.md) | running a real graph database instead of the SQLite mirror — `neo4j_local.py up` (Docker, one command), the `backend` setting, and whether it is worth it |
 | [comparison.md](comparison.md) | how this compares to MemPalace and other second brains, and measured SQLite vs neo4j vs ChromaDB |
 | [roadmap.md](roadmap.md) | what is under way, what is next, and what was deliberately left out |
+| [topic-notes.md](topic-notes.md) | topic notes: one local `NOTES.md` per topic, the `topic` pointer node, the ask at the start of a session, catch-up from captures, due waiting items, and the `wrap` skill |
 | [b2b.md](b2b.md) | brain-to-brain messages: the key pair, the relay, peers, and how a message becomes a trigger request |
 | [../CONTRIBUTING.md](../CONTRIBUTING.md) | setup, layout, how to add a node type / command / endpoint / skill / custom-trigger block, and how commits and PRs are checked |
 

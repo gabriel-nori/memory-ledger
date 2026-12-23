@@ -26,13 +26,20 @@ Code and is silently dropped. Measured 2026-07-27, revised 2026-10-02:
 
 | Hook | Injected into context | Latency |
 |---|---|---|
-| `UserPromptSubmit` | **nothing** by default. With the opt-in `prompt_recall` setting, at most 2 snippets of ≤200 chars (~110 tokens), only on prompts that clearly match a node | 64 ms |
-| `SessionStart` | **~1.1 KB** (~290 tokens; "capture is on" once, plus the open-loops brief, capped at 6 loops so it does not grow with the graph). Sits in the cached prefix | 185 ms |
+| `UserPromptSubmit` | **nothing** by default. With the opt-in `prompt_recall` setting, at most 2 snippets of ≤200 chars (~110 tokens), only on prompts that clearly match a node. Once, on the first prompt of a session that names a saved topic, or whose repo and non-default branch match one (§2m), one ask line of ~400-700 chars (~100-175 tokens) | 64 ms; a first prompt with saved topics may add up to 4 git calls at 1 s timeout each (worst case ~4 s, normally a few ms) |
+| `SessionStart` | **~1.1 KB** (~290 tokens; "capture is on" once, plus the open-loops brief, capped at 6 loops, only overdue or not stale ones, and at 1,500 chars in all so it does not grow with the graph; topic notes add at most five short lines, header included, inside that cap, §2m). Sits in the cached prefix | 185 ms |
 | `Stop` | **nothing** (writes only) | 57 ms |
 
 "Capture is on, don't re-store the turn" is said once per session, in the
 SessionStart brief, not on every prompt: the same message on every prompt was
 ~52 tokens a prompt that taught the model nothing new after the first.
+
+**Agent Quest quests are not captured** (`skip_quest_capture`, on by default). Agent
+Quest sets a non-empty `AQ_QUEST_ID` on every quest spawn; when it is present the
+capture hooks (prompt, answer, subagent, conversation close) do nothing, so the
+nightly Biographer never grooms the ledger's own copy of its quests. Turn off with
+`"skip_quest_capture": false` in `<home>/settings.json` or
+`MEMORY_LEDGER_NO_SKIP_QUEST_CAPTURE=1`.
 
 **Gated per-prompt recall** (`prompt_recall`, off by default; turn on with the
 Prompt recall switch on the Settings page or `"prompt_recall": true` in
@@ -44,7 +51,14 @@ time", a ticket key, a PR link). Never a `capture`, `rule` or digest, never a
 `personal`-realm node, never the same node twice in a session, and never into a
 respond session (`$MEMORY_LEDGER_REQUEST_ID` set). Each snippet carries its id
 (`[n:<id>]`), and the ids injected are logged on the turn's capture node
-(`props.recalled`), so the hit rate is measured rather than guessed.
+(`props.recalled`, plus `props.recalled_tokens_est`), so the hit rate is measured
+rather than guessed. The SessionStart brief logs the notes it names and its size on
+the session's conversation node (`props.brief_injected`, `brief_chars`,
+`brief_tokens_est`; only notes actually shown). `graph.py recall-report` reads both: `used_by_id` (the answer
+holds the id; rare) and `used_by_words` (the answer shares at least two distinctive
+words with the note, none taken from the prompt; `rate_used` follows this), per
+source, plus `never_matched` (injected, never used: prune candidates) and
+`tokens_per_used_injection`.
 
 So: effectively free, **not literally zero**.
 Say "no model call" when you mean it. Re-measure with the recipe in
@@ -53,11 +67,11 @@ Say "no model call" when you mean it. Re-measure with the recipe in
 **Capture noise filter.** `UserPromptSubmit` runs every prompt through
 `scripts/noise.py` BEFORE any write — regex only, no model. Dropped: bare acks
 ("continue", "ok", "yes", "go"), a slash command with no real arguments, a pasted
-`<system-reminder>` / task-notification / JSON blob, an image-only paste
+`<system-reminder>` / task-notification / subagent `<agent-message>` hand-back / JSON blob, an image-only paste
 (`[Image #n]`), and a prompt under `capture_min_chars` (default 40) with no verb.
 Always kept: an error string, a decision word (decided / always / never / from now
 on), a URL, a file path, a config/git change, a ticket key, and any prompt
-`detect_tasks` would turn into a to-do. Nothing is lost silently: the count per
+`detect_tasks` would turn into a to-do (never a review finding such as `[nit]`/`[blocker]`, nor a `Next steps` heading). Nothing is lost silently: the count per
 session is on the conversation node (`props.noise_dropped`, per rule in
 `props.noise_reasons`). `capture_filter` setting (or
 `MEMORY_LEDGER_CAPTURE_FILTER`): `drop` (default), `cold` (store the raw prompt in
@@ -207,6 +221,10 @@ Commands:
 | `rule-proposals [--status proposed\|accepted\|rejected\|all] [--budget CHARS]` | List proposals with counts and evidence snippets, budgeted. Readable while the switch is off. |
 | `accept-rule --id X [--title T] [--text T]` | Turn a proposal into an active `rule`: `source: learned`, precedence 50, linked `learned-from` to the proposal and the prompts that taught it. The only road from a proposal to a rule. |
 | `reject-rule --id X [--reason R]` | Mark a proposal `rejected`. It is **kept**, and the cluster is not proposed again, even reworded. |
+| `topic-save --title T [--aliases a,b] [--waiting-due D] [--id ID] [--session S] [--cwd P]` | Topic notes (§2m): create or update the pointer after `NOTES.md` was written; records repo, branch, wrap time, size, earliest waiting date; lints; binds the session given by `--session` (without it nothing is bound and `not_bound` says why); with no notes file yet, replies with the `path` to write. The node body stays empty. |
+| `topic-find "text" [--cwd P]` / `topics [--all]` | Resolve a topic from text or the working directory / list open topics with last wrap, next waiting date, due and unwrapped flags, path. Budgeted. |
+| `topic-bind --id ID --choice recover\|fresh` / `topic-delta --id ID [--budget N]` | Record the answer to the ask and bind the session / the captures of bound sessions since the last wrap, budgeted. |
+| `topic-lint --id ID \| --path P` / `topic-close --id ID` | Check a notes file / mark the topic done and archive its folder to `topics/_archive/`. |
 | `park [--body TEXT] [--title T] [--about ID] [--area A]` | **Move context OUT of the window** (§2j): stores the blob (stdin or `--body`) and returns a tiny receipt, so the model can drop the content. |
 | `unpark --id ID [--offset N] [--chars N]` | Read parked context back, whole or sliced. |
 | `resume [--budget CHARS] [--days N] [--limit N]` | **Rehydrate after `/clear`** (§2j) — the thread that was in play, what's parked, what's open, inside a budget. No model call. |
@@ -875,6 +893,20 @@ clear it, and ask for it back if it turns out to matter.
    **no model call**. `SessionStart` fires on `/clear`, so the brief hands most of
    this back automatically — `resume` is the fuller, on-demand version.
 
+**Session summaries make a fresh session cheap.** At session end and at compaction
+the close hook writes one `note` per session (`note_session_<id>`,
+`props.kind = session-summary`), built from the session's own captures with no
+model call: every prompt asked (clipped, so the session's own words are searchable),
+the last answer's summary, ticket and PR references,
+decisions made meanwhile, turn counts. It is rewritten in place, so compaction
+then end leaves one note. The SessionStart brief lists the last three for the
+current repo (`repo_of(cwd)`, the origin remote as `owner/name`), so a new
+session opens knowing where the last ones stopped. `resume` leaves them out of
+its focus list, so a session note is shown once, in the recent-sessions block. Per-prompt recall searches
+the summaries in a pool of their own beside the shared one, and a prompt that
+names the current repo in plain words ("memory ledger") counts as asking about
+past work in it.
+
 **Answer from a query, not from memory of the window.** When a question is about
 something already in the brain, look it up (`recall`, `search`, `brain_query.py`,
 `match-rules`) rather than keeping the answer resident in context so it can be
@@ -1090,6 +1122,24 @@ answers **as the owner**, through the owner's own MCP servers, using the
 
 ---
 
+## 2m. Topic notes — ask before reading, never copy
+
+A topic is one local file, `<home>/topics/<slug>/NOTES.md` (the `topics_dir`
+setting moves it), written by the `wrap` skill, plus a `topic` node that only
+points at it. Design: [`docs/topic-notes.md`](docs/topic-notes.md).
+
+- **Ask before reading.** When context says topic notes match the session, ask the
+  user "recover the notes or start fresh?" first. Do not read the file, and do not
+  act on the topic, until they answer. Recover: read it, run `topic-bind --choice
+  recover`, reply in a few lines. Fresh: leave it unread, run `topic-bind --choice fresh`.
+- **No duplication.** The notes live in the file only. Never copy them into a `note`,
+  `decision` or the topic node's body, and never restate in them what a linked
+  ticket, PR, doc or thread already says: link it.
+- **Local only.** Never run git on, commit, or upload the notes folder. `topic-close`
+  archives to `topics/_archive/`; nothing is deleted.
+- **Off switch.** `topic_notes` setting (on by default) or `MEMORY_LEDGER_NO_TOPIC_NOTES=1`.
+  The ask is skipped in respond sessions and Agent Quest quests.
+
 ## 3. Vocabulary
 
 **Node types:** `person`, `task`, `subtask`, `requirement`, `decision`,
@@ -1098,7 +1148,7 @@ answers **as the owner**, through the owner's own MCP servers, using the
 `area` (domain hub), `node-type` (one per node type, the skill tree's read/write
 target, §5a), `rule-snapshot` (a verbatim copy of a rule, §5b.3), `rule-proposal` (a learned-rules
 detector's finding awaiting accept/reject, §2i — never a `rule` until accepted),
-`quote`, `parked` (context moved out of the window, §2j),
+`quote`, `parked` (context moved out of the window, §2j), `topic` (a pointer to one local `NOTES.md`, never its content, §2m),
 `rule` (a convention, §2i), `spec` (a genome
 blueprint, §2i), `process`, the stateful trackables `pr`, `email`, `message`, and
 `request` (one Slack/Jira mention that summoned the brain, §2l), and `usage-week`

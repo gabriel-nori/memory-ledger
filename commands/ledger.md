@@ -50,6 +50,8 @@ owe, to whom, by when. The person just said:
    - Jira / tickets → `read-jira`       · "look up / google" → `web-search`
    - "learn this / next time do X" → `learn-skill`  · "export my memory" → `export-memory`
    - "watch this API / alert me when / poll this" → `custom-trigger-builder`
+   - "wrap this up / save where we are / close this topic" → `wrap` (`--done` closes)
+     · "my topics / what am I waiting on" → `python3 "$CLAUDE_PLUGIN_ROOT/scripts/graph.py" topics`
 5. **Always externalize.** Whatever the intent, persist anything worth keeping
    to the graph (via `remember`), and **complete** finished tasks (archive, never
    delete). If you notice a repeatable procedure, `learn-skill` it.

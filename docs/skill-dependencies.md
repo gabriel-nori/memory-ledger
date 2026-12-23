@@ -31,6 +31,7 @@ read-email     export-memory  follow-up         delegate          custom-trigger
                                                 respond
                                                 inbound-http-respond
 read-jira                     remind
+                              wrap
 slack-inbox
 web-search
 ```
@@ -64,6 +65,7 @@ share is the graph, so the real coupling is in the read and write surfaces below
 | `slack-inbox` | none directly | Slack |
 | `visualize` | none by the skill (the UI writes) | the whole graph |
 | `web-search` | `resource` | the live web |
+| `wrap` | `topic` (pointer only) through `topic-save` and `topic-close`, `about`, one local `NOTES.md` | `topics`, `topic-find`, `topic-delta`, the current `NOTES.md` |
 | `writing-style` | `writing-sample`, `authored-by` | `writing-sample`, `person` |
 
 ## 3. Where a skill hands to another
