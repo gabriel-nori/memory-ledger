@@ -440,7 +440,9 @@ your own `--model` after `--` to start on another one. Its status line leaves
 out the 🧬 ledger and 🐬 Dora segments: the box starts claude with
 `SHOW_LEDGER=0 SHOW_DORA=0` (read by the shared statusline script) and
 `LEDGER_AGENT=1` (for any other status line to check). Every other terminal
-keeps its full status line:
+keeps its full status line. It also unsets `CLAUDE_CODE_CHILD_SESSION`, which the
+box inherits when opened from inside a Claude session and which would turn the
+box's transcript saving off, so its session is a regular one with a saved transcript:
 
     python3 scripts/agent_panel.py                     # claude, in this folder
     python3 scripts/agent_panel.py --cwd ~/dev/x       # ...or in another one
@@ -455,8 +457,16 @@ keeps its full status line:
   Preferences (the `agent_icon` setting, a file in `<home>`), the same one the
   browser tab and sidebar show; with none set it shows `frontend/public/favicon.svg`.
   `agent_panel.py` hands the box that file's path.
-- ⌘C / ⌘V copy and paste, ⌘+ / ⌘− change the font, ⌘W or ✕ closes (and hangs
-  up claude). When claude exits (`/exit`), the box closes.
+- **Tabs.** Each tab is its own terminal with its own `claude` session, so you
+  can run several at once. A tab is named after its `claude` session (the name
+  you give it with `/rename`); with no name it shows the box's title ("Dora
+  agent" for a brain called Dora). **⌘T** or **+** opens a new tab in the active tab's
+  folder (up to 8). Click a tab, or **⌘1**–**⌘8**, **⇧⌘[** / **⇧⌘]** or
+  **⌘⌥←/→**, to switch. **⌘W** or a tab's ✕ closes that tab and hangs up its
+  claude, with no confirm. `/exit` in a tab closes only that tab. Closing the
+  last tab (or `/exit` in it) closes the box. The header ✕ or **⇧⌘W** closes the
+  whole box and every tab. Tabs are not remembered: a relaunch starts one tab.
+- ⌘C / ⌘V copy and paste, ⌘+ / ⌘− change the font (all tabs).
 - It is a tiny AppKit app (`scripts/agent_terminal.swift`) compiled together
   with SwiftTerm's sources (a pinned commit, cloned once into `<home>/build/`)
   into `<home>/LedgerAgentTerminal.app`. The first run builds it (~1-2 min,

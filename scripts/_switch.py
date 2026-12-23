@@ -227,7 +227,13 @@ BOOL_SETTINGS = {"autosync": True, "consolidate": True, "ui_sync": False,
                  # spends context tokens on every prompt it fires on
                  "prompt_recall": False,
                  # agent chats mirrored to the master (graph.agents_sync_on): opt-in
-                 "agents_sync": False}
+                 "agents_sync": False,
+                 # hooks/_capture.py: do not capture Agent Quest quest sessions
+                 # (AQ_QUEST_ID set), so its Biographer never grooms its own residue
+                 "skip_quest_capture": True,
+                 # hooks/capture_prompt.py + the brief: the topic-notes ask and lines
+                 # (docs/topic-notes.md). Local files only, no model call.
+                 "topic_notes": True}
 
 _BOOL_TRUE = {"1", "true", "yes", "on"}
 _BOOL_FALSE = {"0", "false", "no", "off"}

@@ -146,6 +146,8 @@ open-loops brief at session start; every other hook injects nothing), which
 measures **under 0.05% of a working day — a few cents**. Effectively
 free, not literally zero. Full accounting in [What it costs](#what-it-costs).
 
+**Session summaries.** At session end and at compaction, `hooks/close_conversation.py` writes one `note` per session (`note_session_<id>`, `props.kind = session-summary`) from the session's own captures: what was asked, the last answer's summary, ticket and PR references, decisions made meanwhile, and turn counts. It is built from SQL alone and updated in place. The SessionStart brief lists the last three for the current repo, and per-prompt recall reads them.
+
 So a simple answered question becomes a recallable node on its own, and you get it
 back by running `graph.py search` / `brain_query.py` — those run outside the
 conversation, so recall itself costs nothing. Disable the whole thing with
@@ -163,6 +165,7 @@ off switch, since the bootstrap hook recreates it on the next session; see
 | `add-task` | Create a task **and** break it into micro-steps. |
 | `complete-task` | Mark a task done → move to the archive (never delete). |
 | `follow-up` | Surface every open loop (tasks, PRs, emails, messages) and drive it toward closed. |
+| `wrap` | End a session on a topic: one short local `NOTES.md` plus a pointer node. A later session that names the topic is asked "recover the notes or start fresh?" before any of it is read. See [topic notes](docs/topic-notes.md). |
 | `learn-skill` | Grow a new skill at runtime, recall it, reinforce it (neuroplasticity). |
 | `visualize` | Open the live brain UI in the browser — graph **map**, query **dashboard**, **skills** trees + rule catalogue (filterable), and **settings**. |
 | `remind` | Set a real alarm (scheduled routine) that DMs you on Slack. |
@@ -372,7 +375,7 @@ longer the only place identity gets tidied.
 
 Not every prompt deserves a node. The `UserPromptSubmit` hook runs a regex filter
 (`scripts/noise.py`, no model) before it writes: bare "continue"/"ok", slash
-commands, pasted system-reminders and JSON, image-only pastes and short no-verb
+commands, pasted system-reminders, subagent hand-backs and JSON, image-only pastes and short no-verb
 fragments are dropped — and counted on the session's conversation node. An error,
 a decision word, a URL, a file path or a config/git change is always kept. Set
 `capture_filter` to `cold` to park the raw prompts in a `cold` realm instead.
@@ -440,7 +443,7 @@ Local-tz buckets via `--tz`, `$SECOND_BRAIN_TZ`, or Settings › Time zone.
 default `sqlite`) — so the CLI, the hooks and any cron share one default, set
 once in Settings › Database connection or by `neo4j_local.py up`.
 Recall stays free — reach for this (or `graph.py search` / `open-loops`) instead
-of asking the model to remember.
+of asking the model to remember. `graph.py recall-report` shows how often injected recall (per prompt and in the session brief) was used in the answer, and at what token cost. `recall_weekly.py` runs it for the last 7 days every week, keeps a history line outside the repo, and writes a report that says better / flat / worse than last week, which notes were injected and never used, what to change next, and which commits landed in the window.
 
 **Another app can be the task board.** `graph.py track --id <task> --system
 <name> --ref <id>` hands a task to an external board (a kanban, a desk, a team
