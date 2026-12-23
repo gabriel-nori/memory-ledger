@@ -148,6 +148,7 @@ set it for themselves and every child process; hooks read the variable.
 go to stderr.
 
 ```bash
+python3 scripts/plugin.py init my-plugin --dir .      # scaffold a new plugin
 python3 scripts/plugin.py evaluate ./my-plugin       # the report, installs nothing
 python3 scripts/plugin.py install ./my-plugin.zip    # asks y/N in a terminal
 python3 scripts/plugin.py enable my-plugin
@@ -163,6 +164,47 @@ python3 scripts/plugin.py audit --plugin <id> --limit 50
 python3 scripts/plugin.py disable | rollback [--version V] | remove <id>
 python3 scripts/plugin.py load                               # load once, report
 ```
+
+## Writing a plugin
+
+Start from the scaffold or the worked example.
+
+```bash
+python3 scripts/plugin.py init my-plugin --dir .     # manifest + main.py, no permissions
+cp -r docs/examples/plugin-hello ./hello             # or start from the example
+python3 scripts/plugin.py evaluate ./my-plugin       # read the report first
+python3 scripts/plugin.py install ./my-plugin        # approve; it lands disabled
+python3 scripts/plugin.py enable my-plugin
+python3 scripts/plugin.py permit my-plugin task.write
+```
+
+[`docs/examples/plugin-hello/`](examples/plugin-hello) is the smallest useful
+plugin: one `message.receive` hook that turns "todo: ..." into a task, one UI
+button, one permission (`task.write`). It is covered end to end by
+`tests/test_plugins_e2e.py`.
+
+The pieces, each documented in the module that owns it:
+
+- **Hooks** (phase 3, `scripts/plugins/hooks.py`): `message.receive|send`
+  (before can change or stop), `node.*`, `task.*`, `rule.match`, `skill.run`,
+  `turn.start|end`, `settings.section`. 5 s per hook; a hook that fails
+  isolates its plugin. Declare them under `hooks:` and register with
+  `ctx.register("hook", name, fn)`.
+- **Declarative UI** (phase 4, `scripts/plugins/ui.py`): `ui:` pages made of
+  `text`, `form`, `table`, `list`, `button` blocks. No HTML or JavaScript from
+  the plugin; actions are Python registered with `ctx.register("action", ...)`.
+- **Triggers** (phase 5, `scripts/plugins/triggers.py`): trigger types the owner
+  instantiates with `plugin.py trigger create`; always created switched off.
+- **Permission popup and management screen** (phase 2,
+  `scripts/brain_api/plugins_api.py`, `frontend/src/features/plugins/`): the
+  four answers (`allow_once`, `allow_always`, `block_once`, `block_always`),
+  per-plugin permissions, enable/disable, remove, the evaluation report.
+- **Repositories** (phase 6, below): install by URL, updates only with the
+  owner's approval.
+
+Rule of thumb: a plugin that needs nothing from the owner asks for nothing.
+Declare the fewest permissions, scope them (`net:api.slack.com`, not `net`),
+and never reach around `ctx` (the evaluation lists every bypass it sees).
 
 ## Repositório (fase 6)
 

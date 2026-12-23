@@ -1,0 +1,22 @@
+id: plugin-hello
+name: Hello
+version: 0.1.0
+api: 1
+entry: main.py
+description: Turns a message that starts with "todo:" into a task, and shows a page.
+permissions:
+  - task.write
+config:
+  prefix: "todo:"
+hooks:
+  - message.receive
+ui:
+  - id: main
+    title: Hello
+    blocks:
+      - type: text
+        text: Messages starting with the prefix become tasks. Nothing else is read.
+      - type: button
+        id: ping
+        label: Say hello
+        action: ping
