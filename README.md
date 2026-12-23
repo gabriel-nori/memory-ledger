@@ -24,6 +24,7 @@ work and keeps what is still open: what you owe, to whom, by when.
 > [the frontend](docs/frontend.md),
 > [measured performance](docs/performance.md), [running neo4j](docs/neo4j.md),
 > [how it compares to MemPalace](docs/comparison.md),
+> [plugins](docs/plugins.md),
 > [the roadmap](docs/roadmap.md),
 > and [how to contribute](CONTRIBUTING.md).
 

@@ -25,6 +25,9 @@ one without reading every page. Nothing here is a promise of a date.
   `~/.memory-ledger` today through a symlink; the engine accepting either
   directly, with no link, is still open.
 
+- **Brain plugins.** Plugins with granular, owner-approved permissions: hooks,
+  declarative UI, triggers, install by URL with approval-only updates. Built
+  and merged on `feat/plugins`; not yet on `main`. See [plugins](plugins.md).
 - **Fresh-session recall.** A session summary note is written at session end and
   at compaction, the SessionStart brief lists the last three for the current
   repo, and per-prompt recall reads them (generic words ignored; a repo name or

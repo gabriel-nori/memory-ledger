@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Brain plugins from the command line (docs/plugins.md).
 
+    plugin.py init <id> [--dir D] [--name N]       # scaffold a new plugin
     plugin.py list
     plugin.py show <id>
     plugin.py evaluate <zip|dir|url>              # the report, installs nothing
@@ -66,6 +67,31 @@ def _ask(report: dict) -> bool:
 
 
 # ------------------------------------------------------------------ commands
+_INIT_MAIN = """\"\"\"{name}: a brain plugin. Docs: docs/plugins.md.\"\"\"
+
+
+def register(ctx):
+    ctx.log("registered")
+"""
+
+
+def cmd_init(a):
+    from plugins import manifest
+    if not manifest.id_ok(a.id):
+        raise PluginError(f"{a.id!r} is not a plugin id ([a-z0-9-], at most 64 chars)")
+    dest = Path(a.dir or ".").expanduser().resolve() / a.id
+    if dest.exists() and any(dest.iterdir()):
+        raise PluginError(f"{dest} exists and is not empty")
+    name = a.name or a.id.replace("-", " ").title()
+    dest.mkdir(parents=True, exist_ok=True)
+    (dest / "plugin.yaml").write_text(
+        f"id: {a.id}\nname: {name}\nversion: 0.1.0\napi: 1\nentry: main.py\n"
+        "permissions: []\nhooks: []\nui: []\ntriggers: []\n", encoding="utf-8")
+    (dest / "main.py").write_text(_INIT_MAIN.format(name=name), encoding="utf-8")
+    out({"ok": True, "id": a.id, "path": str(dest),
+         "next": f"plugin.py evaluate {dest}; plugin.py install {dest}"})
+
+
 def cmd_list(a):
     out({"ok": True, "plugins": registry.list_plugins(),
          "disabled_globally": loader.plugins_disabled()})
@@ -256,6 +282,11 @@ def cmd_load(a):
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="plugin", description="brain plugins")
     sub = p.add_subparsers(dest="cmd", required=True)
+    s = sub.add_parser("init")
+    s.add_argument("id")
+    s.add_argument("--dir")
+    s.add_argument("--name")
+    s.set_defaults(func=cmd_init)
     sub.add_parser("list").set_defaults(func=cmd_list)
     for name, fn in (("show", cmd_show), ("enable", cmd_enable), ("disable", cmd_disable),
                      ("remove", cmd_remove), ("permissions", cmd_permissions)):
