@@ -108,3 +108,51 @@ export interface PluginDetail {
   backups: { name: string; removed: boolean; at: string }[];
   plugins_off: boolean;
 }
+
+/* ------------------------------------------------------------ install intake */
+export type CheckLevel = "error" | "warning" | "info";
+
+export interface ContractCheck {
+  id: string;
+  level: CheckLevel;
+  ok: boolean;
+  message: string;
+}
+
+export interface InstallCandidate {
+  /** The folder inside the source; empty when the plugin is the source's root. */
+  subdir: string;
+  id: string;
+  /** As the plugin's author wrote it (never translated). */
+  name: string;
+  version: string;
+  description: string;
+  valid: boolean;
+  /** An unmet `error` check: it can be read but not installed. */
+  blocked: boolean;
+  error: string;
+  checks: ContractCheck[];
+  report: (Omit<EvalReport, "files"> & { file_count: number }) | null;
+  action: "install" | "update" | "reinstall" | "downgrade" | "none";
+  installed: { version?: string; status?: string } | null;
+}
+
+export interface InstallSession {
+  ok: boolean;
+  session: string;
+  kind: "git" | "url" | "zip";
+  source: string;
+  commit: string;
+  ref: string;
+  expires_in_s: number;
+  candidates: InstallCandidate[];
+}
+
+export interface InstallResult {
+  id: string;
+  ok: boolean;
+  error?: string;
+  version?: string;
+  status?: string;
+  updated_from?: string | null;
+}

@@ -23,6 +23,8 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
+import tempfile
 import time
 from datetime import datetime, timedelta
 
@@ -32,6 +34,7 @@ from pydantic import Field
 
 from plugins import ManifestError, PluginError
 from plugins import evaluate as plugin_eval
+from plugins import intake as plugin_intake
 from plugins import install as plugin_install
 from plugins import loader as plugin_loader
 from plugins import permissions as perms
@@ -78,6 +81,28 @@ class PluginEnable(Body):
     id: Text = T("The plugin id.")
     enabled: bool = Field(False, description="True enables it (only if its files are "
                                              "still the approved ones), false disables it.")
+
+
+class PluginSource(Body):
+    source: Text = T("A git repository URL (https, `git+…`, `….git`) or a URL to a `.zip`. "
+                     "A path on the server is refused.")
+    ref: Text = T("Branch or tag, for a git source; empty is the default branch.")
+
+
+class PluginPick(Body):
+    id: Text = T("The plugin id, as listed by the evaluation.")
+    sha256: Text = T("The `report.sha256` of the evaluation the owner reviewed.")
+
+
+class PluginInstall(Body):
+    session: Text = T("The `session` the evaluation returned.")
+    plugins: list[PluginPick] = Field(default_factory=list,
+                                      description="The plugins to install, picked from the "
+                                                  "session's candidates.")
+
+
+class PluginSession(Body):
+    session: Text = T("The `session` the evaluation returned.")
 
 
 # ------------------------------------------------------------------ helpers
@@ -333,5 +358,90 @@ def plugin_remove(data: PluginId = body(PluginId)):
         return _refuse(f"no plugin {pid}", 404)
     try:
         return reply(plugin_install.uninstall(pid))
+    except PluginError as e:
+        return _refuse(str(e))
+
+
+# ------------------------------------------------------------------ install intake
+UPLOAD_MAX = plugin_install.MAX_BYTES
+
+
+def _opened(res: dict):
+    if not res.get("ok"):
+        return _refuse(res.get("error", "could not open the source"))
+    return res
+
+
+@write_router.post("/plugin-evaluate", summary="Evaluate a plugin source before installing",
+                   description="Stages a git repository or a `.zip` URL, finds every plugin in "
+                               "it and checks each against the contract (docs/plugins.md, "
+                               "\"Install contract\"). Installs nothing and runs nothing from "
+                               "the source. Returns a `session` to install from; it expires "
+                               "after 30 minutes.")
+def plugin_evaluate(data: PluginSource = body(PluginSource)):
+    source = clip(data.source, 2000).strip()
+    if not source:
+        return _refuse("missing source")
+    try:
+        return _opened(plugin_intake.open_session(source, ref=clip(data.ref, 200).strip() or None))
+    except PluginError as e:
+        return _refuse(str(e))
+
+
+@write_router.post("/plugin-upload", summary="Evaluate an uploaded .zip before installing",
+                   description="The request body is the raw `.zip` (`Content-Type: "
+                               "application/zip`), at most 20 MB. Same result as "
+                               "`/api/plugin-evaluate`.")
+async def plugin_upload(request: Request):
+    chunks, total = [], 0
+    async for chunk in request.stream():
+        total += len(chunk)
+        if total > UPLOAD_MAX:
+            return _refuse(f"larger than {UPLOAD_MAX // (1024 * 1024)} MB", 413)
+        chunks.append(chunk)
+    if not total:
+        return _refuse("empty upload")
+    with tempfile.NamedTemporaryFile(prefix="upload-", suffix=".zip", delete=False,
+                                     dir=_upload_dir()) as f:
+        for c in chunks:
+            f.write(c)
+        path = f.name
+    try:
+        return _opened(await asyncio.to_thread(plugin_intake.open_session, path, kind="zip"))
+    except PluginError as e:
+        return _refuse(str(e))
+    finally:
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
+
+
+def _upload_dir() -> str:
+    d = registry.staging_dir()
+    d.mkdir(parents=True, exist_ok=True)
+    return str(d)
+
+
+@write_router.post("/plugin-install", summary="Install the plugins picked from an evaluation",
+                   description="Each pick carries the sha256 of the evaluation that was "
+                               "reviewed; a plugin whose files changed, or that does not meet "
+                               "the contract, is refused. One failing never stops the others. "
+                               "Installed plugins are disabled until enabled.")
+def plugin_install_picks(data: PluginInstall = body(PluginInstall)):
+    picks = [{"id": clip(p.id, 64), "sha256": clip(p.sha256, 100)} for p in data.plugins]
+    try:
+        out = plugin_intake.install_session(clip(data.session, 80), picks)
+        # `ok` is "the request was handled": each result says whether that plugin went in.
+        return {**out, "ok": True, "all_installed": out["ok"]}
+    except PluginError as e:
+        return _refuse(str(e))
+
+
+@write_router.post("/plugin-install-cancel", summary="Discard an evaluation session",
+                   description="Deletes what was staged for the session.")
+def plugin_install_cancel(data: PluginSession = body(PluginSession)):
+    try:
+        return reply(plugin_intake.close_session(clip(data.session, 80)))
     except PluginError as e:
         return _refuse(str(e))

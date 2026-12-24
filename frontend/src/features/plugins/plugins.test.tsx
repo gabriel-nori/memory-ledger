@@ -117,8 +117,8 @@ function answers() {
 
 describe("describe", () => {
   it("says what a permission does, with or without a scope", () => {
-    expect(describePermission("net", "api.x.com")).toBe("acessar a internet em api.x.com");
-    expect(describePermission("net", null)).toBe("acessar qualquer endereço na internet");
+    expect(describePermission("net", "api.x.com")).toBe("access the internet at api.x.com");
+    expect(describePermission("net", null)).toBe("access any address on the internet");
     expect(describePermission("weird", "x")).toBe("weird (x)");
   });
 
@@ -139,32 +139,32 @@ describe("PermissionPromptHost", () => {
   it("opens the popup with the four answers for a waiting request", async () => {
     pendingIs([request()]);
     renderApp(<PermissionPromptHost />);
-    const dialog = await screen.findByRole("dialog", { name: "Slack digest pede permissão" });
+    const dialog = await screen.findByRole("dialog", { name: "Slack digest asks for permission" });
     expect(within(dialog).getByText("net:api.slack.com")).toBeInTheDocument();
-    expect(within(dialog).getByText(/acessar a internet em api.slack.com/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/access the internet at api.slack.com/)).toBeInTheDocument();
     expect(within(dialog).getByText(/conversations.history/)).toBeInTheDocument();
-    expect(within(dialog).getByText(/A chamada espera mais \d+ s/)).toBeInTheDocument();
-    for (const name of ["Permitir desta vez", "Permitir sempre", "Bloquear desta vez", "Bloquear sempre"]) {
+    expect(within(dialog).getByText(/The call waits \d+ s/)).toBeInTheDocument();
+    for (const name of ["Allow this time", "Allow always", "Block this time", "Block always"]) {
       expect(within(dialog).getByRole("button", { name })).toBeEnabled();
     }
   });
 
   it.each([
-    ["Permitir desta vez", "allow_once"],
-    ["Permitir sempre", "allow_always"],
-    ["Bloquear desta vez", "block_once"],
-    ["Bloquear sempre", "block_always"],
+    ["Allow this time", "allow_once"],
+    ["Allow always", "allow_always"],
+    ["Block this time", "block_once"],
+    ["Block always", "block_always"],
   ])("%s answers %s and moves on to the next request", async (label, decision) => {
     pendingIs([request(), request({ id: "p-2", name: "Other", plugin: "other", ts: "2026-11-24T10:00:05+00:00" })]);
     answers();
     const { user } = renderApp(<PermissionPromptHost />);
-    const dialog = await screen.findByRole("dialog", { name: "Slack digest pede permissão" });
+    const dialog = await screen.findByRole("dialog", { name: "Slack digest asks for permission" });
     expect(within(dialog).getByText("mais 1 pedido(s) na fila")).toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: label }));
     await waitFor(() =>
       expect(writes.find((w) => w.path === "/api/plugins/pending/p-1")?.body).toEqual({ decision }),
     );
-    expect(await screen.findByRole("dialog", { name: "Other pede permissão" })).toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: "Other asks for permission" })).toBeInTheDocument();
   });
 
   it("closing without answering hides it here only", async () => {
@@ -194,7 +194,7 @@ describe("PermissionPromptHost", () => {
     pendingIs([request()]);
     renderApp(<PermissionPromptHost />);
     const dialog = await screen.findByRole("dialog");
-    await waitFor(() => expect(within(dialog).getByRole("button", { name: "Permitir sempre" })).toBeDisabled());
+    await waitFor(() => expect(within(dialog).getByRole("button", { name: "Allow always" })).toBeDisabled());
     expect(within(dialog).getByText(/plugin.py permit --pending p-1/)).toBeInTheDocument();
   });
 });
@@ -216,7 +216,7 @@ describe("PluginsSection", () => {
   it("says how to install when there is nothing", async () => {
     renderApp(<PluginsSection />, { route: "/plugins" });
     expect(await screen.findByText("No plugins installed")).toBeInTheDocument();
-    expect(screen.getByText(/plugin.py install/)).toBeInTheDocument();
+    expect(screen.getByText(/Use .Install plugin. to add one/)).toBeInTheDocument();
   });
 });
 
@@ -264,7 +264,7 @@ describe("PluginPage", () => {
         permission: "net:api.slack.com",
       }),
     );
-    await user.click(screen.getByRole("button", { name: "Bloquear desta vez" }));
+    await user.click(screen.getByRole("button", { name: "Block this time" }));
     await waitFor(() =>
       expect(writes.find((w) => w.path === "/api/plugins/pending/p-9")?.body).toEqual({ decision: "block_once" }),
     );
@@ -293,5 +293,100 @@ describe("PluginPage", () => {
     );
     renderPage();
     expect(await screen.findByText("no plugin slack-digest")).toBeInTheDocument();
+  });
+});
+
+describe("InstallPlugin", () => {
+  const check = (id: string, level: "error" | "warning" | "info", ok: boolean, message: string) => ({
+    id,
+    level,
+    ok,
+    message,
+  });
+  const cand = (id: string, name: string, over: Record<string, unknown> = {}) => ({
+    subdir: `plugins/${id}`,
+    id,
+    name,
+    version: "0.1.0",
+    description: "",
+    valid: true,
+    blocked: false,
+    error: "",
+    checks: [check("manifest", "error", true, "manifest valid")],
+    report: {
+      id,
+      version: "0.1.0",
+      risk: "low",
+      findings: [],
+      declared: ["task.write"],
+      detected: [],
+      file_count: 2,
+      sha256: `sha-${id}`,
+      ts: "",
+    },
+    action: "install",
+    installed: null,
+    ...over,
+  });
+  const session = {
+    ok: true,
+    session: "tok",
+    kind: "git",
+    source: "https://example.com/plugins",
+    commit: "0123456789abcdef",
+    ref: "",
+    expires_in_s: 1800,
+    candidates: [
+      cand("alpha", "Alpha (autor em português: Olá)"),
+      cand("beta", "Beta"),
+      cand("gamma", "Gamma", {
+        blocked: true,
+        checks: [check("entry", "error", false, "main.py must define a top-level register(ctx)")],
+      }),
+    ],
+  };
+
+  it("lists every plugin of a repository and installs only the picked ones", async () => {
+    server.use(
+      http.post("/api/plugin-evaluate", () => HttpResponse.json(session)),
+      http.post("/api/plugin-install", async ({ request: req }) => {
+        const body = await req.json();
+        writes.push({ path: "/api/plugin-install", body });
+        return HttpResponse.json({
+          ok: true,
+          all_installed: true,
+          results: [{ id: "beta", ok: true, version: "0.1.0", status: "disabled" }],
+        });
+      }),
+    );
+    const { user } = renderApp(<PluginsSection />);
+    await user.click(await screen.findByRole("button", { name: "Install plugin" }));
+    await user.type(screen.getByLabelText(/Repository URL/), "https://example.com/plugins");
+    await user.click(screen.getByRole("button", { name: "Evaluate" }));
+    // the name is shown as its author wrote it
+    expect(await screen.findByText("Alpha (autor em português: Olá)")).toBeInTheDocument();
+    expect(screen.getByText(/must define a top-level register/)).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: /Gamma/ })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Install 0 plugins/ })).toBeDisabled();
+    await user.click(screen.getByRole("checkbox", { name: /Beta/ }));
+    await user.click(screen.getByRole("button", { name: /Install 1 plugin/ }));
+    await screen.findByText(/installed 0.1.0/);
+    expect(writes.find((w) => w.path === "/api/plugin-install")?.body).toEqual({
+      session: "tok",
+      plugins: [{ id: "beta", sha256: "sha-beta" }],
+    });
+  });
+
+  it("shows the server's refusal on the source step", async () => {
+    server.use(
+      http.post("/api/plugin-evaluate", () =>
+        HttpResponse.json({ ok: false, error: "no plugin.yaml found" }, { status: 400 }),
+      ),
+    );
+    const { user } = renderApp(<PluginsSection />);
+    await user.click(await screen.findByRole("button", { name: "Install plugin" }));
+    await user.type(screen.getByLabelText(/Repository URL/), "https://example.com/x");
+    await user.click(screen.getByRole("button", { name: "Evaluate" }));
+    expect(await screen.findByText(/no plugin.yaml found/)).toBeInTheDocument();
   });
 });

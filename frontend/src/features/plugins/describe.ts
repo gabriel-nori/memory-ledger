@@ -2,14 +2,14 @@
 
 const WHAT: Record<string, [string, string]> = {
   // perm: [with a scope, without one]
-  net: ["acessar a internet em {scope}", "acessar qualquer endereço na internet"],
-  "fs.read": ["ler arquivos em {scope}", "ler qualquer arquivo"],
-  "fs.write": ["gravar arquivos em {scope}", "gravar em qualquer arquivo"],
-  subprocess: ["executar o programa {scope}", "executar qualquer programa"],
-  "token.read": ["ler o token {scope}", "ler qualquer token"],
-  "message.send": ["enviar mensagens para {scope}", "enviar mensagens para qualquer canal"],
-  "node.write": ["criar nós no cérebro", "criar nós no cérebro"],
-  "task.write": ["criar e concluir tarefas", "criar e concluir tarefas"],
+  net: ["access the internet at {scope}", "access any address on the internet"],
+  "fs.read": ["read files in {scope}", "read any file"],
+  "fs.write": ["write files in {scope}", "write to any file"],
+  subprocess: ["run the program {scope}", "run any program"],
+  "token.read": ["read the token {scope}", "read any token"],
+  "message.send": ["send messages to {scope}", "send messages to any channel"],
+  "node.write": ["create nodes in the brain", "create nodes in the brain"],
+  "task.write": ["create and complete tasks", "create and complete tasks"],
 };
 
 export function describePermission(perm: string, scope: string | null | undefined): string {

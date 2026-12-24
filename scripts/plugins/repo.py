@@ -533,6 +533,18 @@ def _commits(git_dir: Path, old: str, new: str) -> tuple[list[dict], bool]:
     return commits, rewritten
 
 
+def _plugin_root_of(tree: Path, g: dict) -> Path:
+    """The plugin's directory in an exported tree: the `subdir` it was
+    installed from (a repository of several plugins), else the usual root."""
+    sub = (g or {}).get("subdir") or ""
+    if sub:
+        root = (tree / sub).resolve()
+        if not str(root).startswith(str(tree.resolve())) or not root.is_dir():
+            raise PluginError(f"the plugin's folder {sub!r} is gone from the repository")
+        return root
+    return inst._plugin_root(tree)
+
+
 def _brief(report: dict) -> dict:
     return {k: v for k, v in report.items() if k != "files"} | {"file_count": len(report["files"])}
 
@@ -588,7 +600,7 @@ def _evaluate_update(plugin_id: str, git_dir: Path, g: dict, sha: str) -> dict:
     st = _staging()
     try:
         export(git_dir, sha, st / "tree")
-        root = inst._plugin_root(st / "tree")
+        root = _plugin_root_of(st / "tree", g)
         manifest = load_manifest(root)
         if manifest["id"] != plugin_id:
             raise ManifestError(f"the manifest's id is now {manifest['id']!r}, not {plugin_id!r}")
@@ -667,7 +679,7 @@ def apply(plugin_id: str, *, approve: Approve | None = None, yes: bool = False) 
                                   "check again")
             return yes or (approve is not None and bool(approve(report)))
 
-        res = inst.install(st / "tree", approve=gate)
+        res = inst.install(_plugin_root_of(st / "tree", _git_state(plugin_id)), approve=gate)
         if not res.get("ok"):
             return res
         if res["id"] != plugin_id:

@@ -298,3 +298,50 @@ def test_read_only_reads_but_refuses_every_write(readonly: Api) -> None:
                        ("/api/plugin-enable", {"id": "a"}), ("/api/plugin-remove", {"id": "a"})]:
         status, res, _ = readonly.post(path, body)
         assert status == 403 and "--no-write" in res["error"], path
+
+
+# ------------------------------------------------------------------ install intake
+def _upload(api: Api, data: bytes):
+    c = http.client.HTTPConnection(LOCALHOST, api.port, timeout=60)
+    try:
+        c.request("POST", "/api/plugin-upload", body=data,
+                  headers={"Content-Type": "application/zip"})
+        r = c.getresponse()
+        return r.status, json.loads(r.read())
+    finally:
+        c.close()
+
+
+def test_upload_lists_several_plugins_and_installs_only_the_picked(api: Api, tmp_path):
+    from _plugins_helpers import make_plugin, zip_dir
+    root = tmp_path / "mono"
+    make_plugin(root / "plugins", "intake-a")
+    make_plugin(root / "plugins", "intake-b")
+    z = zip_dir(root, tmp_path / "m.zip").read_bytes()
+    status, res = _upload(api, z)
+    assert status == 200 and res["ok"], res
+    assert {c["id"] for c in res["candidates"]} == {"intake-a", "intake-b"}
+    sha = next(c for c in res["candidates"] if c["id"] == "intake-b")["report"]["sha256"]
+    st, out, _ = api.post("/api/plugin-install", {"session": res["session"],
+                                                  "plugins": [{"id": "intake-b", "sha256": sha}]})
+    assert st == 200 and out["ok"] and out["all_installed"], out
+    assert out["results"][0]["status"] == "disabled"
+    assert api.get("/api/plugin", id="intake-b")[0] == 200
+    assert api.get("/api/plugin", id="intake-a")[0] == 404
+    bad, out, _ = api.post("/api/plugin-install", {"session": res["session"],
+                                                   "plugins": [{"id": "intake-a", "sha256": "0" * 64}]})
+    assert bad == 200 and not out["all_installed"] and "reviewed" in out["results"][0]["error"]
+    assert api.post("/api/plugin-install-cancel", {"session": res["session"]})[0] == 200
+    assert api.post("/api/plugin-install-cancel", {"session": res["session"]})[0] == 400
+
+
+def test_evaluate_refuses_a_server_path_and_a_bad_upload(api: Api, tmp_path):
+    st, out, _ = api.post("/api/plugin-evaluate", {"source": str(tmp_path)})
+    assert st == 400 and "paths on the server" in out["error"]
+    assert _upload(api, b"not a zip")[0] == 400
+    assert _upload(api, b"")[0] == 400
+
+
+def test_install_routes_need_a_writable_server(readonly: Api):
+    assert readonly.post("/api/plugin-evaluate", {"source": "https://x/y.git"})[0] == 403
+    assert _upload(readonly, b"x")[0] == 403

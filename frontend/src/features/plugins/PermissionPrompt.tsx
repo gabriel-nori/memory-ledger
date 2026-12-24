@@ -48,7 +48,7 @@ export function PermissionPrompt({ request, queued, writable, onDecide, onDismis
 
   return (
     <Modal
-      title={`${request.name} pede permissão`}
+      title={`${request.name} asks for permission`}
       subtitle={queued > 0 ? `mais ${queued} pedido(s) na fila` : undefined}
       onClose={onDismiss}
       width={440}
@@ -56,7 +56,7 @@ export function PermissionPrompt({ request, queued, writable, onDecide, onDismis
     >
       <div className="ml-plugins__prompt">
         <p className="ml-plugins__prompt-what">
-          O plugin <b>{request.name}</b> quer {describePermission(request.perm, request.scope)}.
+          The plugin <b>{request.name}</b> wants to {describePermission(request.perm, request.scope)}.
         </p>
         <p>
           <Badge tone="accent">
@@ -66,27 +66,27 @@ export function PermissionPrompt({ request, queued, writable, onDecide, onDismis
         </p>
         {request.context ? (
           <p className="ml-plugins__context">
-            <span className="ml-plugins__muted">Contexto:</span> {request.context}
+            <span className="ml-plugins__muted">Context:</span> {request.context}
           </p>
         ) : null}
         {left !== null ? (
           <p className="ml-plugins__muted" aria-live="polite">
             {left > 0
-              ? `A chamada espera mais ${left} s; sem resposta, fica bloqueada desta vez.`
-              : "O tempo acabou: a chamada foi bloqueada desta vez."}
+              ? `The call waits ${left} s more; with no answer it is blocked this once.`
+              : "Time is up: the call was blocked this once."}
           </p>
         ) : null}
         {!writable ? (
           <StatusMessage tone="error">
-            Servidor somente leitura (--no-write): responda pela linha de comando,{" "}
+            Read-only server (--no-write): answer from the command line,{" "}
             <code>plugin.py permit --pending {request.id}</code>.
           </StatusMessage>
         ) : null}
         <DecisionButtons onDecide={decide} disabled={!writable || left === 0} busy={busy} />
         {error ? <StatusMessage tone="error">{error}</StatusMessage> : null}
         <p className="ml-plugins__muted ml-plugins__fine">
-          &ldquo;Desta vez&rdquo; vale só para esta chamada e não é salvo. &ldquo;Sempre&rdquo; fica salvo e
-          pode ser revogado em Plugins.
+          &ldquo;This time&rdquo; applies to this call only and is not saved. &ldquo;Always&rdquo; is saved and can
+          be revoked under Plugins.
         </p>
       </div>
     </Modal>

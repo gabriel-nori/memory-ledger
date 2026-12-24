@@ -4,13 +4,13 @@ import "./plugins.css";
 
 /**
  * The four answers, in the order and words the owner chose (Android-style).
- * "Desta vez" releases only the waiting call; "sempre" also saves the decision.
+ * "This time" releases only the waiting call; "always" also saves the decision.
  */
 export const DECISIONS: { value: PendingDecision; label: string; variant: "default" | "primary" | "danger" }[] = [
-  { value: "allow_once", label: "Permitir desta vez", variant: "default" },
-  { value: "allow_always", label: "Permitir sempre", variant: "primary" },
-  { value: "block_once", label: "Bloquear desta vez", variant: "default" },
-  { value: "block_always", label: "Bloquear sempre", variant: "danger" },
+  { value: "allow_once", label: "Allow this time", variant: "default" },
+  { value: "allow_always", label: "Allow always", variant: "primary" },
+  { value: "block_once", label: "Block this time", variant: "default" },
+  { value: "block_always", label: "Block always", variant: "danger" },
 ];
 
 export interface DecisionButtonsProps {
@@ -23,7 +23,7 @@ export interface DecisionButtonsProps {
 /** One column on a phone, two by two from a small tablet up. */
 export function DecisionButtons({ onDecide, disabled, busy }: DecisionButtonsProps) {
   return (
-    <div className="ml-plugins__decide" role="group" aria-label="Responder ao pedido">
+    <div className="ml-plugins__decide" role="group" aria-label="Answer the request">
       {DECISIONS.map((d) => (
         <Button
           key={d.value}

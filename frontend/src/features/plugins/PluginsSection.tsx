@@ -1,20 +1,17 @@
 import { useNavigate } from "react-router-dom";
 import { Section } from "@/features/shell/Section";
 import { Badge, Card, CardHeader, EmptyState, Spinner, StatusMessage } from "@/components";
-import type { BadgeTone } from "@/components";
 import { usePolling } from "@/hooks/usePolling";
 import { pluralize } from "@/lib/format";
+import { useState } from "react";
+import { Button } from "@/components";
 import { pluginsApi } from "./api";
-import type { PermissionRow, PluginList, PluginStatus, Risk } from "./types";
+import { InstallPlugin } from "./InstallPlugin";
+import { RISK_TONE, STATUS_TONE } from "./risk";
+import type { PermissionRow, PluginList } from "./types";
 import "./plugins.css";
 
-export const STATUS_TONE: Record<PluginStatus, BadgeTone> = {
-  enabled: "success",
-  disabled: "neutral",
-  failed: "danger",
-};
-
-export const RISK_TONE: Record<Risk, BadgeTone> = { low: "success", medium: "warn", high: "danger" };
+export { RISK_TONE, STATUS_TONE } from "./risk";
 
 function counts(rows: PermissionRow[]) {
   const c = { allow_always: 0, block_always: 0, undecided: 0 };
@@ -37,11 +34,11 @@ export function SandboxNote() {
 /**
  * Every installed brain plugin, at a glance: on or off, how risky the install
  * evaluation found it, and where its permissions stand. Open one to manage it.
- * Installing stays on the command line (`plugin.py install`), where the owner
- * reads the report before approving.
+ * "Install plugin" opens the three-step flow: source, evaluation, approval.
  */
 export function PluginsSection() {
   const navigate = useNavigate();
+  const [installing, setInstalling] = useState(false);
   const list = usePolling<PluginList>((signal) => pluginsApi.list(signal), { intervalMs: 10_000 });
 
   return (
@@ -54,6 +51,14 @@ export function PluginsSection() {
         </>
       }
     >
+      <div className="ml-plugins__counts">
+        <Button variant="primary" onClick={() => setInstalling(true)}>
+          Install plugin
+        </Button>
+      </div>
+      {installing ? (
+        <InstallPlugin onClose={() => setInstalling(false)} onInstalled={() => list.refresh?.()} />
+      ) : null}
       <SandboxNote />
       {list.data?.plugins_off ? (
         <StatusMessage tone="info">
@@ -68,8 +73,8 @@ export function PluginsSection() {
           title="No plugins installed"
           hint={
             <>
-              Install one from the command line, where you read its evaluation before approving it:{" "}
-              <code>python3 scripts/plugin.py install &lt;zip|dir|url&gt;</code>
+              Use &ldquo;Install plugin&rdquo; to add one from a git repository, a zip URL or an uploaded zip. You read
+              its evaluation before anything is installed.
             </>
           }
         />

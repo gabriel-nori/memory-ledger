@@ -55,3 +55,11 @@
 }
 .ml-plugins__table td.is-wrap { white-space: normal; overflow-wrap: anywhere; min-width: 160px; }
 .ml-plugins__table th { color: var(--muted); font-weight: 500; position: sticky; top: 0; background: var(--panel-solid); }
+
+/* ------------------------------------------------------------ install */
+.ml-plugins__cand {
+  display: flex; flex-direction: column; gap: var(--space-2);
+  padding: var(--space-3) 0; border-bottom: 0.5px solid var(--border);
+}
+.ml-plugins__cand:last-child { border-bottom: 0; }
+.ml-plugins__cand-head { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }

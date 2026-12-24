@@ -80,6 +80,8 @@ POST_ROUTES = [
     "/api/export-scripts", "/api/upload-scripts", "/api/import-scripts", "/api/create-script",
     "/api/plugins/pending/{pending_id}", "/api/plugin-permission", "/api/plugin-revoke",
     "/api/plugin-enable", "/api/plugin-remove", "/api/plugin-ui/{plugin_id}/run",
+    "/api/plugin-evaluate", "/api/plugin-upload", "/api/plugin-install",
+    "/api/plugin-install-cancel",
 ]
 VIEWS = ["agenda", "open", "today", "tomorrow", "week", "closed", "range"]
 

@@ -167,7 +167,9 @@ python3 scripts/plugin.py load                               # load once, report
 
 ## Writing a plugin
 
-Start from the scaffold or the worked example.
+Start from the scaffold or the worked example. The `create-plugin` skill walks
+through it with you: scaffold, minimal permissions, `.brain/` folder, evaluation,
+and stops before installing.
 
 ```bash
 python3 scripts/plugin.py init my-plugin --dir .     # manifest + main.py, no permissions
@@ -205,6 +207,56 @@ The pieces, each documented in the module that owns it:
 Rule of thumb: a plugin that needs nothing from the owner asks for nothing.
 Declare the fewest permissions, scope them (`net:api.slack.com`, not `net`),
 and never reach around `ctx` (the evaluation lists every bypass it sees).
+
+## Installing from the page (the contract)
+
+**Plugins → Install plugin** opens three steps: choose the source, read the
+evaluation of every plugin in it and pick which to install, see the result. The
+interface is in English; a plugin's `name` is shown exactly as its author wrote
+it. Translating the interface is a separate feature.
+
+**Sources**: a git repository (`https://…`, `git+https://…`, `….git`), a URL to
+a `.zip`, or an uploaded `.zip` (raw body, at most 20 MB). A path on the server
+is refused. A source may hold **several plugins** (a repository of plugins, or a
+zip of them): every folder with a `plugin.yaml`/`plugin.json`, up to three
+levels deep, is a candidate (a folder with a manifest is not searched further;
+`node_modules`, `vendor`, `dist`, `build` and hidden folders are skipped; at
+most 50). The owner picks which to install; one failing never stops the others.
+
+**Evaluating** (`POST /api/plugin-evaluate`, `POST /api/plugin-upload`) stages
+the source once under `_staging/sess-<token>/` (30 minutes), analyses every
+candidate (AST only, nothing runs) and returns, per plugin, the manifest data,
+the evaluation report, and the contract checks below. Nothing is installed.
+
+**Contract.** A check at level `error` blocks the install (the plugin is listed
+but cannot be picked); `warning` and `info` are shown.
+
+| Check | Level | Holds when |
+|---|---|---|
+| `manifest` | error | parses and validates (id, name, semver `version`, `api` this engine speaks, `entry`, `permissions`, …) |
+| `unique-id` | error | no other plugin in the same source has this id |
+| `entry` | error | the declared entry parses and defines a top-level `register(ctx)` |
+| `python` | error | every `.py` file in the plugin parses |
+| `ui` | error | every declared UI page is valid |
+| `hooks` | error | every declared hook names a known event |
+| `description` | warning | a description is declared |
+| `brain-manifest` | warning | `.brain/manifest.json` ships at the plugin root |
+| `unknown-keys` | warning | no manifest keys outside the known set |
+| `permissions` | warning | what the code uses through `ctx` is declared; no unscoped broad permission |
+| `risk` | warning | the evaluation's risk is not high |
+| `version` | warning | an installed plugin of this id is replaced by a newer version |
+| `source` | warning | an installed plugin of this id came from the same source |
+
+Symbolic links, unsafe paths, more than 500 files or 20 MB are refused while
+unpacking, before any check.
+
+**Installing** (`POST /api/plugin-install`, `{session, plugins: [{id, sha256}]}`)
+re-evaluates each pick and installs it only if the contract still holds and its
+files hash to the `sha256` of the evaluation the owner saw; a mismatch is
+refused ("the files are not the ones you reviewed"). Plugins land `disabled`.
+A plugin installed from a git repository remembers its `subdir`, so updates
+(next section) follow that folder. `POST /api/plugin-install-cancel` discards a
+session; an expired one is purged by the next evaluation.
 
 ## Repositório (fase 6)
 
